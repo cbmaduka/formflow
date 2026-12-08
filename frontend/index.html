@@ -1,0 +1,82 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FormFlow - Feedback Management</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header>
+        <div class="header-content">
+            <h1>FormFlow</h1>
+            <p>Feedback Management System</p>
+        </div>
+        <span id="app-version">Version: Loading...</span>
+    </header>
+
+    <main class="container">
+
+        <section class="card">
+            <h2>We value your feedback</h2>
+            <p class="subtitle">
+                Share your experience and help us improve.
+            </p>
+
+            <form id="feedback-form">
+
+                <label for="name">Full Name</label>
+                <input
+                    type="text"
+                    id="name"
+                    placeholder="Enter your full name"
+                    maxlength="100"
+                    required
+                >
+
+                <label for="email">Email Address</label>
+                <input
+                    type="email"
+                    id="email"
+                    placeholder="Enter your email address"
+                    maxlength="254"
+                    required
+                >
+
+                <label for="feedback">Feedback</label>
+                <textarea
+                    id="feedback"
+                    placeholder="Tell us about your experience"
+                    rows="5"
+                    maxlength="2000"
+                    required
+                ></textarea>
+
+                <button type="submit" id="submit-button">
+                    Submit Feedback
+                </button>
+
+            </form>
+
+            <p id="message" role="status"></p>
+        </section>
+
+        <section class="card">
+            <h2>Recent Feedback</h2>
+            <div id="feedback-list">
+                <p>Loading feedback...</p>
+            </div>
+        </section>
+
+    </main>
+
+    <footer>
+        <p>FormFlow | Feedback Management System</p>
+    </footer>
+
+    <script src="script.js"></script>
+
+</body>
+</html>
