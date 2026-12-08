@@ -1,0 +1,78 @@
+
+services:
+
+  frontend:
+    image: ${DOCKERHUB_USERNAME}/formflow-frontend:${APP_VERSION}
+    build:
+      context: ./frontend
+      args:
+        APP_VERSION: ${APP_VERSION}
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - frontend_network
+    restart: unless-stopped
+
+  backend:
+    image: ${DOCKERHUB_USERNAME}/formflow-backend:${APP_VERSION}
+    build:
+      context: ./backend
+      args:
+        APP_VERSION: ${APP_VERSION}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: database
+      DB_PORT: "5432"
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:5000/api/health', timeout=5)"
+      interval: 10s
+      timeout: 6s
+      retries: 5
+      start_period: 15s
+    networks:
+      - frontend_network
+      - database_network
+    restart: unless-stopped
+
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - database_network
+    restart: unless-stopped
+
+networks:
+  frontend_network:
+    driver: bridge
+  database_network:
+    driver: bridge
+    internal: true
+
+volumes:
+  postgres_data:
