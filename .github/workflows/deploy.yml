@@ -1,0 +1,100 @@
+
+name: FormFlow CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formflow-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      APP_VERSION: ${{ github.sha }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and publish versioned images
+        run: |
+          set -e
+
+          for SERVICE in frontend backend; do
+            IMAGE="$DOCKERHUB_USERNAME/formflow-$SERVICE:$APP_VERSION"
+
+            if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+              echo "Version already published: $IMAGE"
+            else
+              docker build \
+                --build-arg APP_VERSION="$APP_VERSION" \
+                -t "$IMAGE" "./$SERVICE"
+
+              docker push "$IMAGE"
+            fi
+          done
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/formflow_ci
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/formflow_ci
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Transfer deployment script
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          scp -i ~/.ssh/formflow_ci \
+            -o StrictHostKeyChecking=yes \
+            scripts/deploy.sh \
+            "$VM_USER@$VM_HOST:/opt/formflow/deploy.sh"
+
+      - name: Deploy to Oracle Cloud
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          ssh -i ~/.ssh/formflow_ci \
+            -o StrictHostKeyChecking=yes \
+            "$VM_USER@$VM_HOST" \
+            "bash /opt/formflow/deploy.sh '$APP_VERSION'"
+
+      - name: Verify public deployment
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          curl --retry 5 --retry-delay 5 --retry-connrefused \
+            -fsS "http://$VM_HOST:8080/api/health" \
+            | python3 -c '
+          import json, os, sys
+          data = json.load(sys.stdin)
+          assert data["status"] == "healthy"
+          assert data["database"] == "connected"
+          assert data["version"] == os.environ["APP_VERSION"]
+          print("Production deployment verified:", data["version"])
+          '
